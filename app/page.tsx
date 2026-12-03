@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   BarChart3,
-  BellRing,
   Clock3,
   CreditCard,
   ImagePlus,
@@ -12,12 +10,9 @@ import {
   LogOut,
   Minus,
   Package,
-  Pizza,
   Plus,
-  Send,
   Settings2,
   ShoppingBag,
-  Sparkles,
   Trash2,
   UtensilsCrossed,
   UserRound,
@@ -76,60 +71,8 @@ export type MenuCategory = {
   sort_order: number;
 };
 
-const demoProductImages: Record<string, string> = {
-  "d0000000-0000-4000-8000-000000000001": "https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000002": "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000003": "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000004": "https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000005": "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000006": "https://images.unsplash.com/photo-1527477396000-e27163b481c2?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000007": "https://images.unsplash.com/photo-1548340748-6d2b7d7da280?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000008": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000009": "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000010": "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000011": "https://images.unsplash.com/photo-1586190848861-99aa4a171e90?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000012": "https://images.unsplash.com/photo-1625944525533-473f1a3d54e7?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000013": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000014": "https://images.unsplash.com/photo-1639024471283-03518883512d?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000015": "https://images.unsplash.com/photo-1619535860434-ba1d8fa12536?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000016": "https://images.unsplash.com/photo-1554866585-cd94860890b7?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000017": "https://images.unsplash.com/photo-1629203851122-3726ecdf080e?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000018": "https://images.unsplash.com/photo-1527960471264-932f39eb5846?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000019": "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?auto=format&fit=crop&w=900&q=80",
-  "d0000000-0000-4000-8000-000000000020": "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=900&q=80",
-};
-
-export const presentationMenu: MenuItem[] = [
-  { id: "d0000000-0000-4000-8000-000000000001", title: "Classic Margherita", description: "Tomato, fior di latte, basil, and extra-virgin olive oil.", price: 16, time: 20, stock: 12, pos: "50% 48%", tag: "Pizzas", category: "Pizzas", featured: true, created_at: "2026-10-29T12:00:00Z",
-    variants: [
-      { name: "Margherita", price: 0, image_url: demoProductImages["d0000000-0000-4000-8000-000000000003"] },
-      { name: "Pepperoni", price: 3, image_url: "/products/classic-pepperoni.png" },
-      { name: "Chicken", price: 2, image_url: demoProductImages["d0000000-0000-4000-8000-000000000002"] },
-    ],
-    extras: [
-      { name: "Extra cheese", price: 1.5, image_url: demoProductImages["d0000000-0000-4000-8000-000000000001"] },
-      { name: "Fries", price: 3, image_url: demoProductImages["d0000000-0000-4000-8000-000000000008"] },
-      { name: "Chicken nuggets", price: 4, image_url: demoProductImages["d0000000-0000-4000-8000-000000000006"] },
-    ] },
-  { id: "d0000000-0000-4000-8000-000000000002", title: "Pepperoni Hot Honey", description: "Cup-and-char pepperoni, mozzarella, tomato, and a touch of hot honey.", price: 19, time: 25, stock: 9, pos: "50% 52%", tag: "Pizzas", category: "Pizzas", featured: true, created_at: "2026-10-30T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000003", title: "Garden Veggie", description: "Roasted peppers, mushrooms, red onion, olives, and mozzarella.", price: 18, time: 22, stock: 7, pos: "50% 50%", tag: "Pizzas", category: "Pizzas", created_at: "2026-10-22T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000006", title: "Crispy Chicken Bites", description: "Golden chicken bites served with your choice of dipping sauce.", price: 12, time: 15, stock: 10, pos: "50% 50%", tag: "Snacks", category: "Snacks", created_at: "2026-10-27T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000008", title: "Sea Salt Fries", description: "Crispy skin-on fries finished with sea salt.", price: 7, time: 12, stock: 15, pos: "50% 50%", tag: "Sides", category: "Sides", created_at: "2026-10-20T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000014", title: "Kung Pao Chicken", description: "Wok-fired chicken, peppers, peanuts, and a savoury chilli sauce.", price: 17, time: 20, stock: 8, pos: "50% 50%", tag: "Chinese Food", category: "Chinese Food", featured: true, created_at: "2026-10-31T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000013", title: "Vegetable Fried Rice", description: "Jasmine rice, seasonal vegetables, egg, scallions, and soy.", price: 13, time: 16, stock: 11, pos: "50% 50%", tag: "Chinese Food", category: "Chinese Food", created_at: "2026-10-28T12:00:00Z" },
-  { id: "d0000000-0000-4000-8000-000000000016", title: "Coca-Cola", description: "Chilled Coca-Cola to complete your order.", price: 3.5, time: 5, stock: 24, measure_value: 355, measure_unit: "ml", pos: "50% 50%", tag: "Drinks", category: "Drinks" },
-];
-
-export const presentationCategories: MenuCategory[] = [
-  { id: "demo-pizzas", name: "Pizzas", slug: "pizzas", sort_order: 10 },
-  { id: "demo-snacks", name: "Snacks", slug: "snacks", sort_order: 20 },
-  { id: "demo-sides", name: "Sides", slug: "sides", sort_order: 30 },
-  { id: "demo-chinese", name: "Chinese Food", slug: "chinese-food", sort_order: 40 },
-  { id: "demo-drinks", name: "Drinks", slug: "drinks", sort_order: 50 },
-];
-
 function getProductImage(item: MenuItem) {
-  return item.image_url || demoProductImages[item.id] || "/menu-food.jpg";
+  return item.image_url || "/menu-food.jpg";
 }
 
 function getProductMeasure(item: MenuItem) {
@@ -362,6 +305,7 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [businessName, setBusinessName] = useState("");
+  const [menuError, setMenuError] = useState("");
   const [customer, setCustomer] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -464,11 +408,7 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
         setCategories(Array.isArray(data.categories) ? data.categories : []);
       })
       .catch(() => {
-        if (businessSlug === "main") {
-          setBusinessName("Pizza Next Door");
-          setItems(presentationMenu);
-          setCategories(presentationCategories);
-        }
+        setMenuError("The menu is temporarily unavailable. Please try again in a moment.");
       });
   }, [businessSlug]);
 
@@ -635,7 +575,9 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
             </div>
           </div>
         </div>
-        {category === "All" ? (
+        {menuError && items.length === 0 ? (
+          <p role="alert" className="menu-section-empty">{menuError}</p>
+        ) : category === "All" ? (
           <div className="menu-discovery">
             <MenuSection title="Best sellers" description="Ranked by confirmed customer orders." items={bestSellers} cart={cart} add={add} remove={remove} open={openProduct} emptyMessage="Best sellers will appear after the first confirmed orders." carousel />
             <MenuSection title="New arrivals" description="The latest additions to the menu." items={newArrivals} cart={cart} add={add} remove={remove} open={openProduct} carousel />
@@ -1051,7 +993,6 @@ export function AdminPanel({
   onRefreshProducts,
   productsError,
   onBack,
-  previewMode = false,
 }: {
   items: MenuItem[];
   categories: MenuCategory[];
@@ -1062,7 +1003,6 @@ export function AdminPanel({
   onRefreshProducts: () => Promise<boolean>;
   productsError: string;
   onBack: () => void;
-  previewMode?: boolean;
 }) {
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
@@ -1073,11 +1013,6 @@ export function AdminPanel({
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editMessage, setEditMessage] = useState("");
   const [editImagePreview, setEditImagePreview] = useState("");
-  const previewOrders = [
-    { id: "preview-1", order_number: 1042, customer_name: "Jordan Lee", room_number: "312", total: 38.5, status: "preparing", payment_status: "confirmed" as const, created_at: "2026-10-31T18:42:00Z", order_items: [{ title_snapshot: "Pepperoni Hot Honey", quantity: 2 }] },
-    { id: "preview-2", order_number: 1041, customer_name: "Sam Rivera", room_number: "Lobby", total: 17, status: "new", payment_status: "pending" as const, created_at: "2026-10-31T18:30:00Z", order_items: [{ title_snapshot: "Kung Pao Chicken", quantity: 1 }] },
-    { id: "preview-3", order_number: 1040, customer_name: "Taylor Morgan", room_number: "208", total: 23, status: "ready", payment_status: "confirmed" as const, created_at: "2026-10-31T18:14:00Z", order_items: [{ title_snapshot: "Classic Margherita", quantity: 1 }, { title_snapshot: "Coca-Cola", quantity: 2 }] },
-  ];
   const [orders, setOrders] = useState<
     Array<{
       id: string;
@@ -1090,14 +1025,13 @@ export function AdminPanel({
       created_at: string;
       order_items?: Array<{ title_snapshot: string; quantity: number }>;
     }>
-  >(previewMode ? previewOrders : []);
+  >([]);
   const [createCategory, setCreateCategory] = useState("");
   const [createCostPrice, setCreateCostPrice] = useState("");
   const [createSellingPrice, setCreateSellingPrice] = useState("");
   const [adminSection, setAdminSection] = useState("orders");
   const activeCreateCategory = createCategory || categories[0]?.name || "Pizzas";
   useEffect(() => {
-    if (previewMode) return;
     void (async () => {
       try {
         const { data } = await createSupabaseClient().auth.getSession();
@@ -1116,7 +1050,7 @@ export function AdminPanel({
         setAuthChecked(true);
       }
     })();
-  }, [previewMode]);
+  }, []);
   async function login(form: FormData) {
     setLoginError("");
     try {
@@ -1385,7 +1319,7 @@ export function AdminPanel({
     }
   }
   useEffect(() => {
-    if (previewMode || !authenticated) return;
+    if (!authenticated) return;
     void loadOrders();
     const interval = window.setInterval(() => void loadOrders(), 15000);
     const refresh = () => void loadOrders();
@@ -1394,10 +1328,10 @@ export function AdminPanel({
       window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
-  }, [authenticated, previewMode]);
-  if (!previewMode && !authChecked)
+  }, [authenticated]);
+  if (!authChecked)
     return <section className="grid min-h-[75vh] place-items-center text-[#6d7893]">Checking administrator access...</section>;
-  if (!previewMode && !authenticated)
+  if (!authenticated)
     return (
       <section className="mx-auto grid min-h-[75vh] max-w-md place-items-center px-5">
         <form
@@ -1455,7 +1389,6 @@ export function AdminPanel({
     { value: "orders", label: "Orders", icon: LayoutDashboard },
     { value: "menu", label: "Menu & stock", icon: UtensilsCrossed },
     { value: "finance", label: "Finance", icon: CreditCard },
-    { value: "settings", label: "Telegram", icon: Send },
   ];
   return (
     <div className="admin-app">
@@ -1487,7 +1420,6 @@ export function AdminPanel({
       </aside>
       <main className="admin-workspace">
     <section className="mx-auto max-w-7xl px-5 pb-24 pt-8 lg:px-8">
-      {previewMode && <div className="admin-preview-notice">Read-only local preview · sample operational data</div>}
       {(productsError || ordersError) && (
         <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-bold text-red-700">
           {productsError || ordersError}
@@ -1696,9 +1628,6 @@ export function AdminPanel({
           </TabsTrigger>
           <TabsTrigger value="menu" className="rounded-full px-5">
             Menu and stock
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="rounded-full px-5">
-            Telegram
           </TabsTrigger>
           <TabsTrigger value="finance" className="rounded-full px-5">
             Finance
@@ -1971,22 +1900,6 @@ export function AdminPanel({
             </DialogContent>
           </Dialog>
         </TabsContent>
-        <TabsContent value="settings">
-          <div className="rounded-[26px] border bg-white p-7">
-            <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-[#2aabee] text-white">
-              <BellRing />
-            </div>
-            <h3 className="text-2xl font-black">Telegram notifications</h3>
-            <p className="mt-2 max-w-xl text-[#6d7893]">
-              Connect your bot to receive the customer name, room, items,
-              payment method, and delivery time for every new order.
-            </p>
-            <div className="mt-5 grid max-w-xl gap-3 sm:grid-cols-[1fr_auto]">
-              <Input placeholder="Telegram bot token" type="password" />
-              <Button className="rounded-xl bg-[#172039]">Connect bot</Button>
-            </div>
-          </div>
-        </TabsContent>
         <TabsContent value="finance">
           <FinanceDashboard />
         </TabsContent>
@@ -2111,70 +2024,5 @@ function Stat({
       <p className="mt-1 text-3xl font-black tracking-tight">{value}</p>
       <p className="mt-1 text-xs font-semibold text-[#6d7893]">{detail}</p>
     </div>
-  );
-}
-
-export function BusinessLandingPage() {
-  return (
-    <main className="min-h-screen overflow-hidden bg-[#f6f8fc] text-[#172039]">
-      <header className="border-b border-[#dfe5f1] bg-white/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-2xl bg-[#2457ff] text-white shadow-[0_8px_24px_rgba(36,87,255,.25)]">
-              <Pizza className="size-6" />
-            </div>
-            <span className="font-black tracking-[-.04em]">DIRECT ORDERS</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button asChild variant="ghost" className="rounded-full">
-              <Link href="/signin">Sign in</Link>
-            </Button>
-            <Button asChild className="rounded-full bg-[#2457ff] px-5">
-              <Link href="/signup">Create a business</Link>
-            </Button>
-          </div>
-        </div>
-      </header>
-      <section className="mx-auto grid min-h-[calc(100vh-82px)] max-w-7xl items-center gap-12 px-5 py-16 lg:grid-cols-[1.1fr_.9fr] lg:px-8">
-        <div>
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-[#e9eeff] px-4 py-2 text-sm font-bold text-[#2457ff]">
-            <Sparkles className="size-4" /> Online ordering for your business
-          </div>
-          <h1 className="max-w-3xl text-5xl font-black leading-[.94] tracking-[-.065em] md:text-7xl">
-            Your menu, your orders, your Telegram.
-          </h1>
-          <p className="mt-7 max-w-xl text-lg leading-relaxed text-[#6d7893]">
-            Create an independent online store, manage products, and receive every new order directly in your company&apos;s Telegram.
-          </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <Button asChild className="h-13 rounded-full bg-[#2457ff] px-7 text-base font-bold">
-              <Link href="/signup">Register my business</Link>
-            </Button>
-            <Button asChild variant="outline" className="h-13 rounded-full px-7 text-base font-bold">
-              <Link href="/signin">Open my store</Link>
-            </Button>
-          </div>
-          <p className="mt-5 text-sm text-[#6d7893]">
-            New registrations require a code provided by the platform owner.
-          </p>
-        </div>
-        <div className="relative">
-          <div className="absolute -inset-12 rounded-full bg-[#2457ff]/10 blur-3xl" />
-          <div className="relative rotate-2 rounded-[36px] bg-[#172039] p-7 text-white shadow-2xl">
-            <div className="mb-8 flex items-center justify-between">
-              <span className="font-black">Business dashboard</span>
-              <span className="rounded-full bg-green-400/15 px-3 py-1 text-xs font-bold text-green-300">Online</span>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-3xl bg-white/8 p-5"><p className="text-sm text-white/60">Orders today</p><p className="mt-2 text-4xl font-black">24</p></div>
-              <div className="rounded-3xl bg-[#2457ff] p-5"><p className="text-sm text-blue-100">Revenue</p><p className="mt-2 text-3xl font-black">$486</p></div>
-            </div>
-            <div className="mt-4 rounded-3xl bg-white p-5 text-[#172039]">
-              <div className="flex items-center gap-4"><div className="grid size-12 place-items-center rounded-2xl bg-[#ffdf57]"><BellRing /></div><div><p className="font-black">New order received</p><p className="text-sm text-[#6d7893]">Sent to the correct Telegram account</p></div></div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
   );
 }
