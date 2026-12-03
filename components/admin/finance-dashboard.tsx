@@ -106,7 +106,7 @@ export function FinanceDashboard({ role }: { role: AdminRole }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {isMainAdmin && (
-            <div role="tablist" aria-label="Accounts" className="flex rounded-xl border bg-white p-1">
+            <div role="tablist" aria-label="Accounts" className="admin-segmented border bg-white">
               {availableViews.map((entry) => (
                 <button
                   key={entry}
@@ -114,7 +114,6 @@ export function FinanceDashboard({ role }: { role: AdminRole }) {
                   role="tab"
                   aria-selected={activeView === entry}
                   onClick={() => setView(entry)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-bold ${activeView === entry ? "bg-[#172039] text-white" : "text-[#6d7893]"}`}
                 >
                   {VIEW_LABELS[entry]}
                 </button>
