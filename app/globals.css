@@ -227,7 +227,6 @@ button.pc-round:active{transform:scale(.88)}
 .admin-workspace{min-width:0}
 .admin-workspace>section{max-width:1480px;padding-top:30px}
 .admin-workspace>section>div:nth-of-type(1),.admin-workspace>section>.admin-stats{animation:admin-rise .7s var(--ag-ease) both}
-.admin-preview-notice{width:fit-content;margin-bottom:18px;border:1px solid var(--ag-line);border-radius:999px;background:rgba(255,255,255,.1);padding:8px 14px;color:var(--ag-warm);font-size:.75rem;font-weight:600;letter-spacing:.03em;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 .admin-kicker{color:var(--ag-warm);font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .admin-subtitle{margin-top:.5rem;color:var(--ag-muted);font-size:.95rem}
 :is(.admin-workspace,.lg-dialog) :is(h1,h2,h3,h4){color:#fff;font-family:var(--font-bricolage),var(--font-geist),"Helvetica Neue",Arial,sans-serif;font-weight:700;letter-spacing:-.035em}
