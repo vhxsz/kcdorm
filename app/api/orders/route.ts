@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient, requireUser } from "@/lib/supabase/admin";
+import { createAdminClient, requireFullAdmin, requireUser } from "@/lib/supabase/admin";
 import { z } from "zod";
 
 const orderSchema = z.object({
@@ -30,13 +30,10 @@ export async function POST(request: Request) {
     );
   try {
     const supabase = createAdminClient();
-    const admin = parsed.data.business_slug
-      ? null
-      : await import("@/lib/supabase/admin").then(({ requireAdmin }) =>
-          requireAdmin(request),
-        );
+    // Manual sales (no store slug) are recorded by the main administrators only.
+    const admin = parsed.data.business_slug ? null : await requireFullAdmin(request);
     if (!parsed.data.business_slug && !admin)
-      return NextResponse.json({ error: "Business is required" }, { status: 400 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const customer = parsed.data.business_slug ? await requireUser(request) : null;
     if (parsed.data.business_slug && !customer)
       return NextResponse.json({ error: "Sign in to place your order" }, { status: 401 });

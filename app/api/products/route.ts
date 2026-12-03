@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { createAdminClient, requireAdmin } from "@/lib/supabase/admin";
 import { z } from "zod";
+import { createAdminClient, ownerScope, requireAdmin, type AdminContext } from "@/lib/supabase/admin";
+import { OWNERS } from "@/lib/owners";
+
+const PUBLIC_COLUMNS =
+  "id,title,description,price,stock,weight_grams,measure_value,measure_unit,delivery_minutes,image_url,category,category_id,featured,extras,variants,created_at";
+const ADMIN_COLUMNS = `${PUBLIC_COLUMNS},cost_price,owner`;
 
 const productSchema = z.object({
   title: z.string().min(2).max(100),
@@ -16,6 +21,7 @@ const productSchema = z.object({
   category: z.string().min(2).max(50).default("Pizzas"),
   category_id: z.string().uuid().optional().nullable(),
   featured: z.boolean().default(false),
+  owner: z.enum(OWNERS).optional(),
   extras: z
     .array(z.object({ name: z.string(), price: z.number().min(0), image_url: z.string().max(600).optional().nullable() }))
     .default([]),
@@ -27,6 +33,26 @@ const productSchema = z.object({
     image_url: z.string().max(600).optional().nullable(),
   })).default([]),
 });
+
+type ProductInput = z.infer<typeof productSchema>;
+
+/** Resolves the category name and forces a partner's products to their own owner. */
+async function prepareProduct(admin: AdminContext, product: ProductInput) {
+  const scope = ownerScope(admin);
+  // An omitted owner keeps the stored one on edit and the database default on create.
+  const prepared = { ...product, owner: scope ?? product.owner };
+  if (prepared.category_id) {
+    const { data: category } = await createAdminClient()
+      .from("product_categories")
+      .select("id,name")
+      .eq("id", prepared.category_id)
+      .eq("business_id", admin.businessId)
+      .maybeSingle();
+    if (!category) return null;
+    prepared.category = category.name;
+  }
+  return prepared;
+}
 
 export async function GET(request: Request) {
   try {
@@ -44,26 +70,17 @@ export async function GET(request: Request) {
     if (businessError) throw businessError;
     if (!business)
       return NextResponse.json({ error: "Business not found" }, { status: 404 });
-    let { data, error } = await supabase
+
+    let productsQuery = supabase
       .from("products")
-      .select(
-        "id,title,description,price,cost_price,stock,weight_grams,measure_value,measure_unit,delivery_minutes,image_url,category,category_id,featured,extras,variants,created_at",
-      )
+      .select(admin ? ADMIN_COLUMNS : PUBLIC_COLUMNS)
       .eq("business_id", business.id)
-      .eq("active", true)
-      .order("created_at");
-    // Keep the current menu online between deploy and the measure/variant migration.
-    if (error?.message.includes("measure_") || error?.message.includes("variants") || error?.message.includes("cost_price")) {
-      const legacy = await supabase
-        .from("products")
-        .select("id,title,description,price,stock,weight_grams,delivery_minutes,image_url,category,extras")
-        .eq("business_id", business.id)
-        .eq("active", true)
-        .order("created_at");
-      data = legacy.data?.map((product) => ({ ...product, cost_price: 0, measure_value: product.weight_grams, measure_unit: "g", variants: [], category_id: null, featured: false, created_at: null })) ?? null;
-      error = legacy.error;
-    }
+      .eq("active", true);
+    const scope = admin ? ownerScope(admin) : null;
+    if (scope) productsQuery = productsQuery.eq("owner", scope);
+    const { data, error } = await productsQuery.order("created_at");
     if (error) throw error;
+
     const [{ data: categories }, { data: soldItems }] = await Promise.all([
       supabase
         .from("product_categories")
@@ -82,14 +99,17 @@ export async function GET(request: Request) {
     const sales = new Map<string, number>();
     for (const line of soldItems || [])
       sales.set(line.product_id, (sales.get(line.product_id) || 0) + Number(line.quantity || 0));
-    const products = (data || []).map((product) => ({
+    const products = ((data || []) as unknown as Array<{ id: string }>).map((product) => ({
       ...product,
       sales_count: sales.get(product.id) || 0,
     }));
     return NextResponse.json({ business, products, categories: categories || [] }, {
-      headers: { "Cache-Control": "s-maxage=30, stale-while-revalidate=120" },
+      headers: admin
+        ? { "Cache-Control": "no-store" }
+        : { "Cache-Control": "s-maxage=30, stale-while-revalidate=120" },
     });
-  } catch {
+  } catch (error) {
+    console.error("products_read_failed", error);
     return NextResponse.json(
       { error: "The menu is temporarily unavailable" },
       { status: 503 },
@@ -107,22 +127,13 @@ export async function POST(request: Request) {
       { error: "Invalid product details", issues: parsed.error.flatten() },
       { status: 400 },
     );
-  const supabase = createAdminClient();
-  if (parsed.data.category_id) {
-    const { data: category } = await supabase
-      .from("product_categories")
-      .select("id,name")
-      .eq("id", parsed.data.category_id)
-      .eq("business_id", admin.businessId)
-      .maybeSingle();
-    if (!category)
-      return NextResponse.json({ error: "Invalid category" }, { status: 400 });
-    parsed.data.category = category.name;
-  }
-  const { data, error } = await supabase
+  const product = await prepareProduct(admin, parsed.data);
+  if (!product)
+    return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+  const { data, error } = await createAdminClient()
     .from("products")
-    .insert({ ...parsed.data, business_id: admin.businessId })
-    .select()
+    .insert({ ...product, business_id: admin.businessId })
+    .select(ADMIN_COLUMNS)
     .single();
   return error
     ? NextResponse.json({ error: error.message }, { status: 500 })
@@ -141,29 +152,21 @@ export async function PATCH(request: Request) {
       { error: "Invalid product details", issues: parsed.error.flatten() },
       { status: 400 },
     );
-  const { id, ...product } = parsed.data;
-  const supabase = createAdminClient();
-  if (product.category_id) {
-    const { data: category } = await supabase
-      .from("product_categories")
-      .select("id,name")
-      .eq("id", product.category_id)
-      .eq("business_id", admin.businessId)
-      .maybeSingle();
-    if (!category)
-      return NextResponse.json({ error: "Invalid category" }, { status: 400 });
-    product.category = category.name;
-  }
-  const { data, error } = await supabase
+  const { id, ...input } = parsed.data;
+  const product = await prepareProduct(admin, input);
+  if (!product)
+    return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+  let query = createAdminClient()
     .from("products")
-    .update(product)
+    .update({ ...product, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("business_id", admin.businessId)
-    .select()
-    .single();
-  return error
-    ? NextResponse.json({ error: error.message }, { status: 500 })
-    : NextResponse.json(data);
+    .eq("business_id", admin.businessId);
+  const scope = ownerScope(admin);
+  if (scope) query = query.eq("owner", scope);
+  const { data, error } = await query.select(ADMIN_COLUMNS).maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  return NextResponse.json(data);
 }
 
 export async function DELETE(request: Request) {
@@ -175,12 +178,15 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Invalid product ID" }, { status: 400 });
 
   // Soft deletion preserves references used by previous sales.
-  const { error } = await createAdminClient()
+  let query = createAdminClient()
     .from("products")
-    .update({ active: false })
+    .update({ active: false, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("business_id", admin.businessId);
-  return error
-    ? NextResponse.json({ error: error.message }, { status: 500 })
-    : new NextResponse(null, { status: 204 });
+  const scope = ownerScope(admin);
+  if (scope) query = query.eq("owner", scope);
+  const { data, error } = await query.select("id").maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  return new NextResponse(null, { status: 204 });
 }

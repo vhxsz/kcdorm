@@ -1,83 +1,105 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient, requireAdmin } from "@/lib/supabase/admin";
+import { createAdminClient, ownerScope, requireAdmin, requireFullAdmin } from "@/lib/supabase/admin";
+import { pendingForOwner, summarize, type FinanceLine } from "@/lib/finance";
+import { isOwner } from "@/lib/owners";
 
-type FinanceOrder = {
-  id: string;
-  order_number: number;
-  customer_name: string;
-  total: number;
-  cost_total: number;
-  payment_method: string;
-  payment_status: string;
-  created_at: string;
-  confirmed_at: string | null;
-  bank_account_id: string | null;
+type OrderItemRow = {
+  owner_snapshot: string;
+  line_total: number;
+  quantity: number;
+  purchase_cost_snapshot: number;
+  orders: {
+    id: string;
+    order_number: number;
+    customer_name: string;
+    created_at: string;
+    confirmed_at: string | null;
+    payment_status: "pending" | "confirmed";
+  };
 };
 
 export async function GET(request: Request) {
   const admin = await requireAdmin(request);
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const scope = ownerScope(admin);
   const url = new URL(request.url);
-  const days = Math.min(365, Math.max(1, Number(url.searchParams.get("days") || 30)));
+  const days = Math.min(365, Math.max(1, Number(url.searchParams.get("days")) || 30));
   const since = new Date(Date.now() - (days - 1) * 86400000);
   since.setHours(0, 0, 0, 0);
   const supabase = createAdminClient();
-  const businessId = admin.businessId;
-  async function readOrders(status: "confirmed" | "pending") {
-    const result: FinanceOrder[] = [];
+
+  // Lines of confirmed orders in the period, plus every line still awaiting payment.
+  async function readLines(status: "confirmed" | "pending") {
+    const result: FinanceLine[] = [];
     const pageSize = 1000;
     for (let offset = 0; ; offset += pageSize) {
-      let query = supabase.from("orders")
-        .select("id,order_number,customer_name,total,cost_total,payment_method,payment_status,created_at,confirmed_at,bank_account_id")
-        .eq("business_id", businessId)
-        .eq("payment_status", status);
-      if (status === "confirmed") query = query.gte("confirmed_at", since.toISOString());
-      if (status === "pending") query = query.neq("status", "cancelled");
-      const { data, error } = await query
-        .order(status === "confirmed" ? "confirmed_at" : "created_at", { ascending: false })
-        .range(offset, offset + pageSize - 1);
+      let query = supabase
+        .from("order_items")
+        .select(
+          "owner_snapshot,line_total,quantity,purchase_cost_snapshot,orders!inner(id,order_number,customer_name,created_at,confirmed_at,payment_status,status,business_id)",
+        )
+        .eq("orders.business_id", admin!.businessId)
+        .eq("orders.payment_status", status)
+        .neq("orders.status", "cancelled");
+      if (status === "confirmed") query = query.gte("orders.confirmed_at", since.toISOString());
+      if (scope) query = query.eq("owner_snapshot", scope);
+      const { data, error } = await query.order("id").range(offset, offset + pageSize - 1);
       if (error) throw error;
-      result.push(...((data || []) as FinanceOrder[]));
+      for (const row of (data || []) as unknown as OrderItemRow[]) {
+        if (!isOwner(row.owner_snapshot)) continue;
+        result.push({
+          order_id: row.orders.id,
+          order_number: row.orders.order_number,
+          customer_name: row.orders.customer_name,
+          created_at: row.orders.created_at,
+          confirmed_at: row.orders.confirmed_at,
+          payment_status: row.orders.payment_status,
+          owner: row.owner_snapshot,
+          line_total: Number(row.line_total),
+          cost: Number(row.purchase_cost_snapshot) * Number(row.quantity),
+        });
+      }
       if (!data || data.length < pageSize) return result;
     }
   }
-  let confirmed: FinanceOrder[];
-  let pending: FinanceOrder[];
-  let accounts: Array<{ id: string; name: string; type: string; active: boolean }>;
+
   try {
-    const [confirmedResult, pendingResult, accountsResult] = await Promise.all([
-      readOrders("confirmed"),
-      readOrders("pending"),
-      supabase.from("bank_accounts").select("id,name,type,active").eq("business_id", admin.businessId).eq("active", true).order("created_at"),
-    ]);
-    if (accountsResult.error) throw accountsResult.error;
-    confirmed = confirmedResult;
-    pending = pendingResult;
-    accounts = accountsResult.data || [];
+    const [confirmed, pending] = await Promise.all([readLines("confirmed"), readLines("pending")]);
+    const lines = [...confirmed, ...pending];
+    if (scope) {
+      return NextResponse.json({
+        role: "partner",
+        views: { [scope]: summarize(lines, scope) },
+        pending: pendingForOwner(lines, scope),
+        accounts: [],
+      });
+    }
+    const { data: accounts, error } = await supabase
+      .from("bank_accounts")
+      .select("id,name,type,active")
+      .eq("business_id", admin.businessId)
+      .eq("active", true)
+      .order("created_at");
+    if (error) throw error;
+    return NextResponse.json({
+      role: "admin",
+      views: {
+        all: summarize(lines),
+        vitor_lucca: summarize(lines, "vitor_lucca"),
+        asher: summarize(lines, "asher"),
+      },
+      pending: pendingForOwner(lines),
+      accounts: accounts || [],
+    });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Finance data could not be loaded" }, { status: 500 });
+    console.error("finance_read_failed", error);
+    return NextResponse.json({ error: "Finance data could not be loaded" }, { status: 500 });
   }
-  const revenue = confirmed.reduce((sum, order) => sum + Number(order.total), 0);
-  const costs = confirmed.reduce((sum, order) => sum + Number(order.cost_total || 0), 0);
-  const daily = new Map<string, { date: string; revenue: number; profit: number }>();
-  for (const order of confirmed) {
-    const date = String(order.confirmed_at || order.created_at).slice(0, 10);
-    const entry = daily.get(date) || { date, revenue: 0, profit: 0 };
-    entry.revenue += Number(order.total);
-    entry.profit += Number(order.total) - Number(order.cost_total || 0);
-    daily.set(date, entry);
-  }
-  return NextResponse.json({
-    summary: { revenue, costs, profit: revenue - costs, margin: revenue ? ((revenue - costs) / revenue) * 100 : 0, confirmed_sales: confirmed.length },
-    daily: Array.from(daily.values()).sort((a, b) => a.date.localeCompare(b.date)),
-    pending,
-    accounts,
-  });
 }
 
 export async function POST(request: Request) {
-  const admin = await requireAdmin(request);
+  const admin = await requireFullAdmin(request);
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = z.object({ name: z.string().trim().min(2).max(80), type: z.enum(["bank", "cash"]) }).safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid account" }, { status: 400 });
@@ -86,7 +108,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const admin = await requireAdmin(request);
+  const admin = await requireFullAdmin(request);
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = z.object({ order_id: z.string().uuid(), bank_account_id: z.string().uuid() }).safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Select a payment account" }, { status: 400 });

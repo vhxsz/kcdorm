@@ -19,6 +19,8 @@ export async function POST(request: Request) {
   const admin = await requireAdmin(request);
   if (!admin)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (admin.role !== "admin")
+    return NextResponse.json({ error: "Only the main administrator can manage categories." }, { status: 403 });
 
   const parsed = categorySchema.safeParse(await request.json());
   if (!parsed.success)
