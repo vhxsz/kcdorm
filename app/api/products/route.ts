@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient, ownerScope, requireAdmin, type AdminContext } from "@/lib/supabase/admin";
 import { OWNERS } from "@/lib/owners";
+import { popularityRanks } from "@/lib/popularity";
 
 const PUBLIC_COLUMNS =
   "id,title,description,price,stock,weight_grams,measure_value,measure_unit,delivery_minutes,image_url,category,category_id,featured,extras,variants,created_at";
@@ -99,9 +100,11 @@ export async function GET(request: Request) {
     const sales = new Map<string, number>();
     for (const line of soldItems || [])
       sales.set(line.product_id, (sales.get(line.product_id) || 0) + Number(line.quantity || 0));
+    // Raw unit counts stay private; the storefront only needs the ranking.
+    const ranks = popularityRanks(sales);
     const products = ((data || []) as unknown as Array<{ id: string }>).map((product) => ({
       ...product,
-      sales_count: sales.get(product.id) || 0,
+      popularity_rank: ranks.get(product.id) ?? null,
     }));
     return NextResponse.json({ business, products, categories: categories || [] }, {
       headers: admin

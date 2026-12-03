@@ -49,3 +49,6 @@ Framework preset: **Next.js**.
 - Entre em `/admin` com o login de Vitor/Lucca e marque, em **Menu & stock**, quais produtos são do Asher
   (campo **Owner**, ao editar o produto).
 - Preencha o custo de compra de cada produto para o lucro sair certo.
+- Se havia vendas reais antes da migração de donos: depois de marcar os produtos do Asher, rode
+  `supabase/resnapshot-owners.sql` uma vez (troque a data pela data em que a migração foi aplicada).
+  Sem isso, as vendas antigas dos itens do Asher continuam contadas para Vitor/Lucca.

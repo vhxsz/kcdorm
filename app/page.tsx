@@ -59,7 +59,7 @@ export type MenuItem = {
   category?: string;
   category_id?: string | null;
   featured?: boolean;
-  sales_count?: number;
+  popularity_rank?: number | null;
   owner?: Owner;
   created_at?: string | null;
   extras?: { name: string; price: number; image_url?: string | null }[];
@@ -482,8 +482,8 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
         sort_order: index,
       }));
   const bestSellers = [...items]
-    .filter((item) => Number(item.sales_count || 0) > 0)
-    .sort((a, b) => Number(b.sales_count || 0) - Number(a.sales_count || 0))
+    .filter((item) => item.popularity_rank != null)
+    .sort((a, b) => Number(a.popularity_rank) - Number(b.popularity_rank))
     .slice(0, 6);
   const newArrivals = [...items]
     .filter((item) => item.created_at)

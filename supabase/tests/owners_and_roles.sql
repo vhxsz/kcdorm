@@ -110,6 +110,17 @@ begin
   end if;
 
   begin
+    insert into storage.objects (bucket_id, name)
+    values ('product-images', 'a0000000-0000-4000-8000-000000000001/house.jpg');
+    raise exception 'partner_cannot_write_product_images';
+  exception when insufficient_privilege then null;
+  end;
+
+  update public.orders set status = 'cancelled';
+  get diagnostics affected = row_count;
+  if affected <> 0 then raise exception 'partner_cannot_update_orders: % rows', affected; end if;
+
+  begin
     insert into public.product_categories (business_id, name, slug)
     values ('a0000000-0000-4000-8000-000000000001', 'Partner Category', 'partner-category');
     raise exception 'partner_cannot_write_categories';

@@ -51,16 +51,49 @@ alter table public.order_items
 create index if not exists idx_order_items_owner
   on public.order_items (owner_snapshot, order_id);
 
--- Historical lines only stored the base price, so this is the best available
--- estimate. Orders placed after this migration store the exact value.
+-- Backfill historical lines. The cost trigger is paused so these updates do
+-- not rewrite confirmed orders (which validate_order_payment forbids).
+alter table public.order_items disable trigger update_order_cost_after_item;
+
 update public.order_items oi
 set owner_snapshot = p.owner
 from public.products p
 where p.id = oi.product_id;
 
-update public.order_items
-set line_total = unit_price * quantity
-where line_total = 0;
+-- Older lines stored only the base price, while orders.total also includes
+-- sizes and extras. Split each order's real total across its lines in
+-- proportion to the base price, putting the rounding remainder on the last
+-- line, so the lines of every order add up to orders.total.
+with base as (
+  select oi.id, oi.order_id, o.total,
+         oi.unit_price * oi.quantity as base_amount,
+         sum(oi.unit_price * oi.quantity) over (partition by oi.order_id) as order_base,
+         count(*) over (partition by oi.order_id) as line_count,
+         row_number() over (partition by oi.order_id order by oi.id) as position
+  from public.order_items oi
+  join public.orders o on o.id = oi.order_id
+  where oi.line_total = 0
+),
+shares as (
+  select id, order_id, total, line_count, position,
+         case when order_base > 0 then round(total * base_amount / order_base, 2)
+              else round(total / line_count, 2) end as share
+  from base
+),
+final as (
+  select id,
+         case when position = line_count
+              then total - coalesce(sum(share) over (partition by order_id order by position
+                                                     rows between unbounded preceding and 1 preceding), 0)
+              else share end as amount
+  from shares
+)
+update public.order_items oi
+set line_total = greatest(final.amount, 0)
+from final
+where final.id = oi.id;
+
+alter table public.order_items enable trigger update_order_cost_after_item;
 
 create or replace function private.capture_item_cost() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -241,3 +274,19 @@ create policy "main admins update product categories" on public.product_categori
 create policy "main admins delete product categories" on public.product_categories
   for delete to authenticated
   using (business_id = (select private.current_business_id()) and (select private.is_full_admin()));
+
+-- Product images: uploads go through the server, but a partner must not be
+-- able to replace or delete house images directly through Storage.
+drop policy if exists "admins upload product images" on storage.objects;
+drop policy if exists "admins update product images" on storage.objects;
+drop policy if exists "admins delete product images" on storage.objects;
+create policy "main admins upload product images" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'product-images' and (select private.is_full_admin()));
+create policy "main admins update product images" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'product-images' and (select private.is_full_admin()))
+  with check (bucket_id = 'product-images' and (select private.is_full_admin()));
+create policy "main admins delete product images" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'product-images' and (select private.is_full_admin()));
