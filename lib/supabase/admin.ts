@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient, type User } from "@supabase/supabase-js";
-import { isOwner, type Owner } from "@/lib/owners";
+import { isOwner, type AdminRole, type Owner } from "@/lib/owners";
+
+export type { AdminRole };
 
 export function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,8 +19,6 @@ export async function requireUser(request: Request) {
   const { data: { user }, error } = await createAdminClient().auth.getUser(token);
   return error ? null : user;
 }
-
-export type AdminRole = "admin" | "partner";
 
 export type AdminContext = {
   user: User;

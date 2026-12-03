@@ -37,9 +37,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { createClient as createSupabaseClient } from "@/lib/supabase/browser";
 import { ProductCustomizer } from "@/components/product-customizer";
+import { FinanceDashboard, MarginPreview } from "@/components/admin/finance-dashboard";
+import { OWNER_LABELS, OWNERS, isOwner, type AdminRole, type Owner } from "@/lib/owners";
 
 export type MenuItem = {
   id: string;
@@ -59,6 +60,7 @@ export type MenuItem = {
   category_id?: string | null;
   featured?: boolean;
   sales_count?: number;
+  owner?: Owner;
   created_at?: string | null;
   extras?: { name: string; price: number; image_url?: string | null }[];
   variants?: { name: string; price: number; measure_value?: number | null; measure_unit?: "g" | "ml" | null; image_url?: string | null }[];
@@ -983,6 +985,17 @@ function Checkout({
   );
 }
 
+function OwnerSelect({ defaultValue }: { defaultValue: Owner }) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="product-owner">Owner (internal)</Label>
+      <select id="product-owner" name="owner" defaultValue={defaultValue} className="h-11 w-full rounded-xl border bg-white px-3">
+        {OWNERS.map((owner) => <option key={owner} value={owner}>{OWNER_LABELS[owner]}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export function AdminPanel({
   items,
   categories,
@@ -1030,6 +1043,15 @@ export function AdminPanel({
   const [createCostPrice, setCreateCostPrice] = useState("");
   const [createSellingPrice, setCreateSellingPrice] = useState("");
   const [adminSection, setAdminSection] = useState("orders");
+  // Least privilege until the server says otherwise.
+  const [access, setAccess] = useState<{ role: AdminRole; owner: Owner | null }>({ role: "partner", owner: null });
+  const [ownerFilter, setOwnerFilter] = useState<"all" | Owner>("all");
+  const isMainAdmin = access.role === "admin";
+  const visibleItems = ownerFilter === "all" ? items : items.filter((item) => (item.owner || "vitor_lucca") === ownerFilter);
+  async function readAccess(response: Response) {
+    const payload = (await response.json().catch(() => ({}))) as { role?: string; owner?: string | null };
+    setAccess({ role: payload.role === "admin" ? "admin" : "partner", owner: isOwner(payload.owner) ? payload.owner : null });
+  }
   const activeCreateCategory = createCategory || categories[0]?.name || "Pizzas";
   useEffect(() => {
     void (async () => {
@@ -1043,6 +1065,7 @@ export function AdminPanel({
           headers: { authorization: `Bearer ${data.session.access_token}` },
           cache: "no-store",
         });
+        if (response.ok) await readAccess(response);
         setAuthenticated(response.ok);
         if (!response.ok)
           setLoginError("Sign in with the business administrator email and password.");
@@ -1067,6 +1090,7 @@ export function AdminPanel({
         await createSupabaseClient().auth.signOut();
         throw new Error("This account is not linked to a business administrator.");
       }
+      await readAccess(accessResponse);
       setAuthenticated(true);
       await Promise.all([onRefreshProducts(), loadOrders()]);
     } catch (error) {
@@ -1126,6 +1150,7 @@ export function AdminPanel({
           extras,
           variants,
           image_url: imageUrl,
+          owner: isOwner(form.get("owner")) ? form.get("owner") : undefined,
         }),
       });
       const product = (await response.json()) as Record<string, unknown>;
@@ -1249,6 +1274,7 @@ export function AdminPanel({
           extras,
           variants,
           image_url: imageUrl,
+          owner: isOwner(form.get("owner")) ? form.get("owner") : undefined,
         }),
       });
       const product = (await response.json()) as Record<string, unknown>;
@@ -1557,6 +1583,7 @@ export function AdminPanel({
                     />
                   </div>
                 </div>
+                {isMainAdmin && <OwnerSelect defaultValue="vitor_lucca" />}
                 <div className="space-y-2">
                   <Label>Category</Label>
                   <input type="hidden" name="category" value={activeCreateCategory} />
@@ -1634,7 +1661,7 @@ export function AdminPanel({
           </TabsTrigger>
         </TabsList>
         <TabsContent value="orders">
-          <form
+          {isMainAdmin && <form
             action={recordSale}
             className="mb-5 grid gap-3 rounded-[26px] border bg-white p-5 sm:grid-cols-6"
           >
@@ -1669,7 +1696,7 @@ export function AdminPanel({
             <Button type="submit" className="bg-[#2457ff]">
               Create order
             </Button>
-          </form>
+          </form>}
           <div className="overflow-hidden rounded-[26px] border bg-white">
             {ordersError ? (
               <p className="p-8 text-center font-bold text-red-600">{ordersError}</p>
@@ -1678,7 +1705,7 @@ export function AdminPanel({
                 No sales recorded yet.
               </p>
             ) : (
-              orders.map((order, i) => (
+              orders.map((order) => (
                 <div
                   key={order.id}
                   className="grid gap-3 border-b p-5 last:border-0 sm:grid-cols-[80px_1fr_1fr_100px_120px_80px] sm:items-center"
@@ -1698,11 +1725,11 @@ export function AdminPanel({
                     {new Date(order.created_at).toLocaleDateString("en-CA")}
                   </span>
                   <span
-                    className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${i === 2 ? "bg-[#eaf8ed] text-[#27803c]" : i === 1 ? "bg-[#fff6cd] text-[#8a6c00]" : "bg-[#edf1ff] text-[#2457ff]"}`}
+                    className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${order.payment_status === "confirmed" ? "bg-[#eaf8ed] text-[#27803c]" : "bg-[#fff6cd] text-[#8a6c00]"}`}
                   >
                     {order.payment_status === "confirmed" ? "Paid" : "Awaiting payment"}
                   </span>
-                  {order.payment_status !== "confirmed" && <Button
+                  {isMainAdmin && order.payment_status !== "confirmed" && <Button
                     type="button"
                     onClick={() => deleteOrder(order.id)}
                     variant="outline"
@@ -1717,6 +1744,7 @@ export function AdminPanel({
           </div>
         </TabsContent>
         <TabsContent value="menu">
+          {isMainAdmin && (
           <div className="admin-category-manager mb-5 rounded-[26px] border bg-white p-5">
             <div>
               <h3 className="text-lg font-black">Menu categories</h3>
@@ -1729,12 +1757,29 @@ export function AdminPanel({
             {categories.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{categories.map((entry) => <span key={entry.id} className="rounded-lg border px-3 py-1.5 text-xs font-bold">{entry.name}</span>)}</div>}
             {saveMessage && <p className="mt-3 text-sm font-bold text-[#2457ff]">{saveMessage}</p>}
           </div>
+          )}
+          {isMainAdmin && (
+            <div role="tablist" aria-label="Filter by owner" className="mb-3 flex w-fit rounded-xl border bg-white p-1">
+              {(["all", ...OWNERS] as const).map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  role="tab"
+                  aria-selected={ownerFilter === entry}
+                  onClick={() => setOwnerFilter(entry)}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-bold ${ownerFilter === entry ? "bg-[#172039] text-white" : "text-[#6d7893]"}`}
+                >
+                  {entry === "all" ? "All" : OWNER_LABELS[entry]}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="overflow-hidden rounded-[26px] border bg-white">
             {productsError ? (
               <p className="p-8 text-center font-bold text-red-600">{productsError}</p>
-            ) : items.length === 0 ? (
-              <p className="p-8 text-center text-[#6d7893]">No menu items found for this business.</p>
-            ) : items.map((item) => (
+            ) : visibleItems.length === 0 ? (
+              <p className="p-8 text-center text-[#6d7893]">No menu items found.</p>
+            ) : visibleItems.map((item) => (
               <div
                 key={item.id}
                 className="flex items-center gap-4 border-b p-4 last:border-0"
@@ -1747,6 +1792,9 @@ export function AdminPanel({
                 />
                 <div className="min-w-0 flex-1">
                   <b>{item.title}</b>
+                  {isMainAdmin && item.owner === "asher" && (
+                    <span className="ml-2 rounded-full bg-[#fff6cd] px-2 py-0.5 text-xs font-bold text-[#8a6c00]">{OWNER_LABELS.asher}</span>
+                  )}
                   <p className="text-sm text-[#6d7893]">
                     ${item.price.toFixed(2)} · {item.time} min
                     {getProductMeasure(item)}
@@ -1871,6 +1919,7 @@ export function AdminPanel({
                       <Input required name="delivery_minutes" type="number" defaultValue={editingItem.time} />
                     </div>
                   </div>
+                  {isMainAdmin && <OwnerSelect defaultValue={editingItem.owner || "vitor_lucca"} />}
                   <div className="space-y-2">
                     <Label>Category</Label>
                     <input type="hidden" name="category" value={editingItem.category || editingItem.tag} />
@@ -1901,103 +1950,13 @@ export function AdminPanel({
           </Dialog>
         </TabsContent>
         <TabsContent value="finance">
-          <FinanceDashboard />
+          <FinanceDashboard role={access.role} />
         </TabsContent>
       </Tabs>
     </section>
       </main>
     </div>
   );
-}
-
-type FinanceData = {
-  summary: { revenue: number; costs: number; profit: number; margin: number; confirmed_sales: number };
-  daily: Array<{ date: string; revenue: number; profit: number }>;
-  pending: Array<{ id: string; order_number: number; customer_name: string; total: number; created_at: string }>;
-  accounts: Array<{ id: string; name: string; type: "bank" | "cash" }>;
-};
-
-function MarginPreview({ cost, price }: { cost: number; price: number }) {
-  const profit = price - cost;
-  const margin = price > 0 ? (profit / price) * 100 : 0;
-  return (
-    <div className="col-span-2 rounded-2xl bg-[#edf1ff] px-4 py-3 text-sm font-semibold text-[#172039]">
-      Estimated profit: <b>${profit.toFixed(2)}</b> per unit · Margin: <b>{margin.toFixed(1)}%</b>
-      <p className="mt-1 text-xs font-normal text-[#6d7893]">Based on the purchase cost and selling price, before other operating expenses.</p>
-    </div>
-  );
-}
-
-function FinanceDashboard() {
-  const [days, setDays] = useState("30");
-  const [data, setData] = useState<FinanceData | null>(null);
-  const [message, setMessage] = useState("");
-  async function authorizedFetch(url: string, init?: RequestInit) {
-    const { data: sessionData } = await createSupabaseClient().auth.getSession();
-    if (!sessionData.session) throw new Error("Your session has expired.");
-    return fetch(url, { ...init, headers: { ...(init?.headers || {}), authorization: `Bearer ${sessionData.session.access_token}` } });
-  }
-  async function load() {
-    const response = await authorizedFetch(`/api/admin/finance?days=${days}`);
-    const payload = (await response.json()) as FinanceData & { error?: string };
-    if (response.ok) setData(payload); else setMessage(payload.error || "Finance data could not be loaded.");
-  }
-  useEffect(() => {
-    let active = true;
-    async function loadSelectedPeriod() {
-      try {
-        const { data: sessionData } = await createSupabaseClient().auth.getSession();
-        if (!sessionData.session) throw new Error("Your session has expired.");
-        const response = await fetch(`/api/admin/finance?days=${days}`, {
-          headers: { authorization: `Bearer ${sessionData.session.access_token}` },
-        });
-        const payload = (await response.json()) as FinanceData & { error?: string };
-        if (!active) return;
-        if (response.ok) setData(payload);
-        else setMessage(payload.error || "Finance data could not be loaded.");
-      } catch (error) {
-        if (active) setMessage(error instanceof Error ? error.message : "Finance data could not be loaded.");
-      }
-    }
-    void loadSelectedPeriod();
-    return () => { active = false; };
-  }, [days]);
-  async function addAccount(form: FormData) {
-    setMessage("Saving account...");
-    const response = await authorizedFetch("/api/admin/finance", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: form.get("name"), type: form.get("type") }) });
-    setMessage(response.ok ? "Account added." : "The account could not be added.");
-    if (response.ok) await load();
-  }
-  async function confirmPayment(orderId: string, accountId: string) {
-    if (!accountId) { setMessage("Select the account that received the payment."); return; }
-    const response = await authorizedFetch("/api/admin/finance", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ order_id: orderId, bank_account_id: accountId }) });
-    setMessage(response.ok ? "Payment confirmed and included in finance totals." : "Payment could not be confirmed.");
-    if (response.ok) await load();
-  }
-  if (!data) return <div className="rounded-[26px] border bg-white p-8">{message || "Loading finance dashboard..."}</div>;
-  const money = (value: number) => `$${Number(value).toFixed(2)}`;
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="text-3xl font-black">Finance dashboard</h3><p className="text-sm text-[#6d7893]">Only administrator-confirmed payments are included. Product costs are recorded when each order is placed.</p></div>
-        <select value={days} onChange={(event) => setDays(event.target.value)} className="h-11 rounded-xl border bg-white px-4"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[['Revenue', money(data.summary.revenue)], ['Total costs', money(data.summary.costs)], ['Profit', money(data.summary.profit)], ['Overall margin', `${data.summary.margin.toFixed(1)}%`]].map(([label, value]) => <div key={label} className="rounded-3xl border bg-white p-5"><p className="text-sm font-bold text-[#6d7893]">{label}</p><p className="mt-2 text-3xl font-black">{value}</p></div>)}
-      </div>
-      <div className="rounded-[26px] border bg-white p-6"><h4 className="mb-5 text-xl font-black">Revenue and profit</h4><div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.daily}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="date" tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => money(Number(value))} /><Bar dataKey="revenue" fill="#f6efe2" radius={[6,6,0,0]} /><Bar dataKey="profit" fill="#ff8a5c" radius={[6,6,0,0]} /></BarChart></ResponsiveContainer></div></div>
-      <div className="grid gap-5 lg:grid-cols-[1.5fr_.8fr]">
-        <div className="rounded-[26px] border bg-white p-6"><h4 className="text-xl font-black">Payments awaiting confirmation</h4><div className="mt-4 space-y-3">{data.pending.length === 0 ? <p className="text-sm text-[#6d7893]">No pending payments.</p> : data.pending.map((order) => <PendingPayment key={order.id} order={order} accounts={data.accounts} onConfirm={confirmPayment} />)}</div></div>
-        <div className="rounded-[26px] border bg-white p-6"><h4 className="text-xl font-black">Payment accounts</h4><div className="my-4 space-y-2">{data.accounts.map((account) => <div key={account.id} className="rounded-xl bg-[#f3f6fb] px-4 py-3 text-sm font-bold">{account.name} · {account.type}</div>)}</div><form action={addAccount} className="space-y-3"><Input required name="name" placeholder="Partner bank account" /><select name="type" className="h-11 w-full rounded-xl border bg-white px-3"><option value="bank">Bank account</option><option value="cash">Cash</option></select><Button type="submit" className="w-full rounded-xl bg-[#172039]"><Plus className="size-4" /> Add account</Button></form></div>
-      </div>
-      {message && <p className="rounded-xl bg-[#edf1ff] p-4 text-sm font-bold text-[#2457ff]">{message}</p>}
-    </div>
-  );
-}
-
-function PendingPayment({ order, accounts, onConfirm }: { order: FinanceData["pending"][number]; accounts: FinanceData["accounts"]; onConfirm: (orderId: string, accountId: string) => void }) {
-  const [accountId, setAccountId] = useState("");
-  return <div className="flex flex-wrap items-center gap-3 rounded-2xl border p-4"><div className="min-w-44 flex-1"><b>#{order.order_number} · {order.customer_name}</b><p className="text-sm text-[#6d7893]">${Number(order.total).toFixed(2)} CAD</p></div><select value={accountId} onChange={(event) => setAccountId(event.target.value)} className="h-10 rounded-xl border bg-white px-3"><option value="">Select destination</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select><Button type="button" onClick={() => onConfirm(order.id, accountId)} className="rounded-xl bg-[#2457ff]">Confirm payment</Button></div>;
 }
 
 function Stat({
