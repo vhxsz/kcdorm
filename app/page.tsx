@@ -996,6 +996,15 @@ function OwnerSelect({ defaultValue }: { defaultValue: Owner }) {
   );
 }
 
+function AdminAuthShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="admin-app admin-auth">
+      <img src="/menu-food.jpg" alt="" aria-hidden="true" className="admin-ambient" />
+      <main className="admin-workspace">{children}</main>
+    </div>
+  );
+}
+
 export function AdminPanel({
   items,
   categories,
@@ -1356,15 +1365,15 @@ export function AdminPanel({
     };
   }, [authenticated]);
   if (!authChecked)
-    return <section className="grid min-h-[75vh] place-items-center text-[#6d7893]">Checking administrator access...</section>;
+    return <AdminAuthShell><p className="text-[#6d7893]">Checking administrator access...</p></AdminAuthShell>;
   if (!authenticated)
     return (
-      <section className="mx-auto grid min-h-[75vh] max-w-md place-items-center px-5">
+      <AdminAuthShell>
         <form
           action={login}
-          className="w-full rounded-[28px] border bg-white p-7 shadow-xl"
+          className="w-full max-w-md rounded-[26px] border bg-white p-7"
         >
-          <div className="mb-6 grid size-14 place-items-center rounded-2xl bg-[#2457ff] text-white">
+          <div className="admin-auth-mark mb-6">
             <Settings2 />
           </div>
           <h1 className="text-3xl font-black tracking-tight">Admin sign-in</h1>
@@ -1409,7 +1418,7 @@ export function AdminPanel({
             </Button>
           </div>
         </form>
-      </section>
+      </AdminAuthShell>
     );
   const adminNavigation = [
     { value: "orders", label: "Orders", icon: LayoutDashboard },
@@ -1759,7 +1768,7 @@ export function AdminPanel({
           </div>
           )}
           {isMainAdmin && (
-            <div role="tablist" aria-label="Filter by owner" className="mb-3 flex w-fit rounded-xl border bg-white p-1">
+            <div role="tablist" aria-label="Filter by owner" className="admin-segmented mb-3 w-fit border bg-white">
               {(["all", ...OWNERS] as const).map((entry) => (
                 <button
                   key={entry}
@@ -1767,7 +1776,6 @@ export function AdminPanel({
                   role="tab"
                   aria-selected={ownerFilter === entry}
                   onClick={() => setOwnerFilter(entry)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-bold ${ownerFilter === entry ? "bg-[#172039] text-white" : "text-[#6d7893]"}`}
                 >
                   {entry === "all" ? "All" : OWNER_LABELS[entry]}
                 </button>

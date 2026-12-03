@@ -233,7 +233,7 @@ button.pc-round:active{transform:scale(.88)}
 .admin-workspace h1{font-size:clamp(2.2rem,4.6vw,3.6rem);font-weight:800;letter-spacing:-.055em;line-height:.95}
 
 /* Panels: every former white card becomes a pane of glass. */
-.admin-workspace :is(div,form)[class*="bg-white"]{border:1px solid var(--ag-line);background:var(--ag-glass);box-shadow:var(--ag-shadow);color:#fff;-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%)}
+.admin-workspace :is(div,form,button)[class*="bg-white"]{border:1px solid var(--ag-line);background:var(--ag-glass);box-shadow:var(--ag-shadow);color:#fff;-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%)}
 :is(.admin-workspace,.lg-dialog) [class*="border"]{border-color:var(--ag-line)}
 :is(.admin-workspace,.lg-dialog) [class*="rounded-[26px]"],:is(.admin-workspace,.lg-dialog) [class*="rounded-[24px]"]{border-radius:30px}
 .admin-workspace [class*="rounded-3xl"]{border-radius:26px}
@@ -278,6 +278,22 @@ button.pc-round:active{transform:scale(.88)}
 .admin-tabs-list button:active{transform:scale(.96)}
 .admin-tabs-list button[data-state="active"]{background:var(--ag-cream);color:var(--ag-ink);box-shadow:0 10px 20px -12px rgba(0,0,0,.8)}
 .admin-workspace [role="tabpanel"][data-state="active"]{animation:admin-rise .55s var(--ag-ease) both}
+
+/* Clickable panes and segmented filters */
+.admin-workspace button[class*="bg-white"]{cursor:pointer;transition:transform .45s var(--ag-ease),border-color .2s ease}
+.admin-workspace button[class*="bg-white"]:hover{border-color:rgba(255,255,255,.34);transform:translateY(-3px)}
+.admin-workspace button[class*="bg-white"]:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.admin-workspace .admin-segmented{display:flex;gap:2px;border-radius:999px;padding:5px}
+.admin-workspace .admin-segmented button{min-height:36px;border:0;border-radius:999px;background:transparent;padding:0 14px;color:rgba(255,255,255,.78);font-size:.875rem;font-weight:600;transition:background-color .25s ease,color .25s ease,transform .3s var(--ag-spring)}
+.admin-workspace .admin-segmented button:hover{color:#fff}
+.admin-workspace .admin-segmented button:active{transform:scale(.96)}
+.admin-workspace .admin-segmented button[aria-selected="true"]{background:var(--ag-cream);color:var(--ag-ink);box-shadow:0 10px 20px -12px rgba(0,0,0,.8)}
+
+/* Sign-in and loading screens share the dashboard backdrop, without the rail. */
+.admin-app.admin-auth{grid-template-columns:minmax(0,1fr);padding-bottom:0}
+.admin-auth .admin-workspace{display:grid;min-height:100vh;place-items:center;padding:24px 16px}
+.admin-auth-mark{display:grid;width:56px;height:56px;place-items:center;border-radius:50%;background:var(--ag-cream);color:var(--ag-ink)}
+.admin-workspace [data-slot="label"]{color:#fff}
 
 /* Lists */
 .admin-workspace form[class*="sm:grid-cols-6"]{align-items:center;padding:14px}
