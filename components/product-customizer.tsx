@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { MenuItem } from "@/app/page";
+import { availableStock } from "@/lib/stock";
 
 // Where an add-on's reference image lands on the product, in % of the disc.
 // Each selected add-on takes the next set so two add-ons never stack exactly.
@@ -35,12 +36,14 @@ export function ProductCustomizer({
             name: variant.name,
             image: variant.image_url || image,
             price: item.price + Number(variant.price || 0),
+            stock: availableStock(item, variant.name),
             measure: variant.measure_value ? `${variant.measure_value} ${variant.measure_unit || "g"}` : "",
           }))
         : [{
             name: "",
             image,
             price: item.price,
+            stock: availableStock(item, ""),
             measure: item.measure_value ? `${item.measure_value} ${item.measure_unit || "g"}` : "",
           }],
     [item, image],
@@ -170,7 +173,7 @@ export function ProductCustomizer({
 
           <div className="pc-copy" key={index}>
             <h2>{item.title}</h2>
-            {current.name && <p className="pc-variant" aria-live="polite">{current.name}{current.measure ? ` · ${current.measure}` : ""}</p>}
+            {current.name && <p className="pc-variant" aria-live="polite">{current.name}{current.measure ? ` · ${current.measure}` : ""}{current.stock >= 1 && current.stock <= 5 ? ` · ${current.stock} left` : ""}</p>}
             {item.description && <p className="pc-description">{item.description}</p>}
           </div>
 
@@ -200,8 +203,8 @@ export function ProductCustomizer({
             </div>
           )}
 
-          <button type="button" className="pc-buy" onClick={() => onAdd(current.name, extras)}>
-            Add to order · ${total.toFixed(2)}
+          <button type="button" className="pc-buy" disabled={current.stock < 1} onClick={() => onAdd(current.name, extras)}>
+            {current.stock < 1 ? "Sold out" : `Add to order · $${total.toFixed(2)}`}
           </button>
         </div>
       </div>

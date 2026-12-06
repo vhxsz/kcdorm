@@ -176,6 +176,7 @@ button.pc-round:active{transform:scale(.88)}
 .pc-buy{flex:none;min-height:56px;margin-top:auto;border:0;border-radius:999px;background:#f6efe2;color:#171411;font-size:1.05rem;font-weight:700;transition:transform .25s cubic-bezier(.3,1.6,.5,1),background-color .2s}
 .pc-buy:hover{background:#fff}
 .pc-buy:active{transform:scale(.97)}
+.pc-buy:disabled{opacity:.5;cursor:not-allowed;transform:none}
 
 /* Admin: reference image picker inside the variant and extra editors. */
 .reference-image{display:flex;flex-direction:column;align-items:center;gap:2px}
