@@ -270,12 +270,24 @@ function VariantEditor({ name, initial = [], drinks = false, onCountChange }: { 
             <Button type="button" variant="ghost" aria-label="Remove variant" onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}><Trash2 className="size-4" /></Button>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input aria-label="Additional price" type="number" step="0.01" min="0" placeholder="+$0.00" value={row.price} onChange={(event) => update(index, { price: Number(event.target.value) })} />
-            <Input aria-label="Stock of this variant" type="number" min="0" step="1" placeholder="Stock" value={row.stock ?? 0} onChange={(event) => update(index, { stock: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} />
-            <Input aria-label="Amount" type="number" min="1" placeholder={drinks ? "355" : "450"} value={row.measure_value || ""} onChange={(event) => update(index, { measure_value: event.target.value ? Number(event.target.value) : null })} />
-            <select aria-label="Unit" value={row.measure_unit || (drinks ? "ml" : "g")} onChange={(event) => update(index, { measure_unit: event.target.value as "g" | "ml" })} className="h-11 rounded-xl border bg-white px-2">
-              {drinks && <option value="ml">mL</option>}<option value="g">grams</option>
-            </select>
+            <label className="space-y-1">
+              <span className="text-xs font-semibold text-[#6d7893]">Extra price</span>
+              <Input type="number" step="0.01" min="0" placeholder="+$0.00" value={row.price} onChange={(event) => update(index, { price: Number(event.target.value) })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-semibold text-[#6d7893]">Stock</span>
+              <Input type="number" min="0" step="1" placeholder="0" value={row.stock ?? 0} onChange={(event) => update(index, { stock: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-semibold text-[#6d7893]">{drinks ? "Volume" : "Weight"}</span>
+              <Input type="number" min="1" placeholder={drinks ? "355" : "450"} value={row.measure_value || ""} onChange={(event) => update(index, { measure_value: event.target.value ? Number(event.target.value) : null })} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-semibold text-[#6d7893]">Unit</span>
+              <select value={row.measure_unit || (drinks ? "ml" : "g")} onChange={(event) => update(index, { measure_unit: event.target.value as "g" | "ml" })} className="h-11 w-full rounded-xl border bg-white px-2">
+                {drinks && <option value="ml">mL</option>}<option value="g">grams</option>
+              </select>
+            </label>
           </div>
         </div>
       ))}
