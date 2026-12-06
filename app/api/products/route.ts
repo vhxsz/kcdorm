@@ -29,6 +29,7 @@ const productSchema = z.object({
   variants: z.array(z.object({
     name: z.string().min(1).max(80),
     price: z.number().min(0),
+    stock: z.number().int().min(0).max(10000).default(0),
     measure_value: z.number().int().positive().optional().nullable(),
     measure_unit: z.enum(["g", "ml"]).optional().nullable(),
     image_url: z.string().max(600).optional().nullable(),

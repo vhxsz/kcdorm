@@ -41,6 +41,9 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/browser";
 import { ProductCustomizer } from "@/components/product-customizer";
 import { FinanceDashboard, MarginPreview } from "@/components/admin/finance-dashboard";
 import { OWNER_LABELS, OWNERS, isOwner, type AdminRole, type Owner } from "@/lib/owners";
+import { availableStock, isLowStock, totalVariantStock } from "@/lib/stock";
+
+export type MenuVariant = { name: string; price: number; stock?: number; measure_value?: number | null; measure_unit?: "g" | "ml" | null; image_url?: string | null };
 
 export type MenuItem = {
   id: string;
@@ -63,7 +66,7 @@ export type MenuItem = {
   owner?: Owner;
   created_at?: string | null;
   extras?: { name: string; price: number; image_url?: string | null }[];
-  variants?: { name: string; price: number; measure_value?: number | null; measure_unit?: "g" | "ml" | null; image_url?: string | null }[];
+  variants?: MenuVariant[];
 };
 
 export type MenuCategory = {
@@ -250,8 +253,9 @@ function ReferenceImageInput({ value, label, onChange }: { value?: string | null
   );
 }
 
-function VariantEditor({ name, initial = [], drinks = false }: { name: string; initial?: NonNullable<MenuItem["variants"]>; drinks?: boolean }) {
+function VariantEditor({ name, initial = [], drinks = false, onCountChange }: { name: string; initial?: NonNullable<MenuItem["variants"]>; drinks?: boolean; onCountChange?: (count: number) => void }) {
   const [rows, setRows] = useState(initial);
+  useEffect(() => { onCountChange?.(rows.length); }, [rows.length, onCountChange]);
   const update = (index: number, patch: Partial<NonNullable<MenuItem["variants"]>[number]>) =>
     setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, ...patch } : row));
   return (
@@ -265,8 +269,9 @@ function VariantEditor({ name, initial = [], drinks = false }: { name: string; i
             <Input aria-label="Variant name" placeholder="e.g. Pepperoni" value={row.name} onChange={(event) => update(index, { name: event.target.value })} />
             <Button type="button" variant="ghost" aria-label="Remove variant" onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}><Trash2 className="size-4" /></Button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Input aria-label="Additional price" type="number" step="0.01" min="0" placeholder="+$0.00" value={row.price} onChange={(event) => update(index, { price: Number(event.target.value) })} />
+            <Input aria-label="Stock of this variant" type="number" min="0" step="1" placeholder="Stock" value={row.stock ?? 0} onChange={(event) => update(index, { stock: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} />
             <Input aria-label="Amount" type="number" min="1" placeholder={drinks ? "355" : "450"} value={row.measure_value || ""} onChange={(event) => update(index, { measure_value: event.target.value ? Number(event.target.value) : null })} />
             <select aria-label="Unit" value={row.measure_unit || (drinks ? "ml" : "g")} onChange={(event) => update(index, { measure_unit: event.target.value as "g" | "ml" })} className="h-11 rounded-xl border bg-white px-2">
               {drinks && <option value="ml">mL</option>}<option value="g">grams</option>
@@ -274,7 +279,7 @@ function VariantEditor({ name, initial = [], drinks = false }: { name: string; i
           </div>
         </div>
       ))}
-      <Button type="button" variant="outline" className="rounded-xl" onClick={() => setRows((current) => [...current, { name: "", price: 0, measure_value: null, measure_unit: drinks ? "ml" : "g", image_url: null }])}><Plus className="size-4" /> Add size or variant</Button>
+      <Button type="button" variant="outline" className="rounded-xl" onClick={() => setRows((current) => [...current, { name: "", price: 0, stock: 0, measure_value: null, measure_unit: drinks ? "ml" : "g", image_url: null }])}><Plus className="size-4" /> Add size or variant</Button>
     </div>
   );
 }
@@ -329,12 +334,13 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
       }, 0),
     [cart, cartExtras, cartVariants, items],
   );
-  const add = (id: string) => {
-    const availableStock = items.find((item) => item.id === id)?.stock ?? 0;
-    if (availableStock < 1) return;
+  const add = (id: string, variant?: string) => {
+    const item = items.find((entry) => entry.id === id);
+    const limit = item ? availableStock(item, variant ?? cartVariants[id] ?? "") : 0;
+    if (limit < 1) return;
     setCart((current) => ({
       ...current,
-      [id]: Math.min((current[id] || 0) + 1, availableStock),
+      [id]: Math.min((current[id] || 0) + 1, limit),
     }));
   };
   const remove = (id: string) =>
@@ -604,7 +610,7 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
           onAdd={(variant, extras) => {
             setCartExtras((current) => ({ ...current, [selectedProduct.id]: extras }));
             setCartVariants((current) => ({ ...current, [selectedProduct.id]: variant }));
-            add(selectedProduct.id);
+            add(selectedProduct.id, variant);
             setSelectedProduct(null);
           }}
         />
@@ -1051,6 +1057,8 @@ export function AdminPanel({
   const [createCategory, setCreateCategory] = useState("");
   const [createCostPrice, setCreateCostPrice] = useState("");
   const [createSellingPrice, setCreateSellingPrice] = useState("");
+  const [createVariantCount, setCreateVariantCount] = useState(0);
+  const [editVariantCount, setEditVariantCount] = useState(0);
   const [adminSection, setAdminSection] = useState("orders");
   // Least privilege until the server says otherwise.
   const [access, setAccess] = useState<{ role: AdminRole; owner: Owner | null }>({ role: "partner", owner: null });
@@ -1144,7 +1152,7 @@ export function AdminPanel({
           description: String(form.get("description")),
           price: Number(form.get("price")),
           cost_price: Number(form.get("cost_price") || 0),
-          stock: Number(form.get("stock")),
+          stock: variants.length ? totalVariantStock(variants) : Number(form.get("stock")),
           weight_grams: form.get("measure_unit") === "g" && form.get("measure_value")
             ? Number(form.get("measure_value"))
             : null,
@@ -1268,7 +1276,7 @@ export function AdminPanel({
           description: String(form.get("description")),
           price: Number(form.get("price")),
           cost_price: Number(form.get("cost_price") || 0),
-          stock: Number(form.get("stock")),
+          stock: variants.length ? totalVariantStock(variants) : Number(form.get("stock")),
           weight_grams: form.get("measure_unit") === "g" && form.get("measure_value")
             ? Number(form.get("measure_value"))
             : null,
@@ -1329,7 +1337,7 @@ export function AdminPanel({
   async function recordSale(form: FormData) {
     const { data } = await createSupabaseClient().auth.getSession();
     if (!data.session) return;
-    const productId = String(form.get("product"));
+    const [productId, variantName] = String(form.get("product")).split("::");
     const quantity = Number(form.get("quantity"));
     const response = await fetch("/api/orders", {
       method: "POST",
@@ -1342,7 +1350,7 @@ export function AdminPanel({
         room_number: String(form.get("room") || "Counter"),
         scheduled_for: null,
         payment_method: String(form.get("payment") || "cash"),
-        items: [{ product_id: productId, quantity, extras: [] }],
+        items: [{ product_id: productId, quantity, extras: [], variant: variantName || null }],
       }),
     });
     const payload = await response.json().catch(() => ({})) as { error?: string };
@@ -1565,12 +1573,17 @@ export function AdminPanel({
                   <MarginPreview cost={Number(createCostPrice)} price={Number(createSellingPrice)} />
                   <div className="space-y-2">
                     <Label>Stock</Label>
-                    <Input
-                      required
-                      name="stock"
-                      type="number"
-                      placeholder="10"
-                    />
+                    {createVariantCount > 0 ? (
+                      <p className="rounded-xl bg-[#f3f6fb] px-3 py-3 text-sm text-[#6d7893]">Set on each size or variant below.</p>
+                    ) : (
+                      <Input
+                        required
+                        name="stock"
+                        type="number"
+                        min="0"
+                        placeholder="10"
+                      />
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label>{activeCreateCategory === "Drinks" ? "Volume / weight" : "Weight"}</Label>
@@ -1612,7 +1625,7 @@ export function AdminPanel({
                 </label>
                 <div className="space-y-2">
                   <Label>Sizes and variants</Label>
-                  <VariantEditor name="variants" drinks={activeCreateCategory === "Drinks"} />
+                  <VariantEditor name="variants" drinks={activeCreateCategory === "Drinks"} onCountChange={setCreateVariantCount} />
                 </div>
                 <div className="space-y-2">
                   <Label>Extras and prices</Label>
@@ -1652,7 +1665,7 @@ export function AdminPanel({
         <Stat
           icon={<Package />}
           label="Low stock"
-          value={`${items.filter((item) => item.stock <= 3).length} items`}
+          value={`${items.filter((item) => isLowStock(item)).length} items`}
           detail="need attention"
           color="bg-[#fff0f1] text-[#d73546]"
         />
@@ -1682,11 +1695,15 @@ export function AdminPanel({
               className="h-9 rounded-lg border bg-white px-3 text-sm"
             >
               <option value="">Select product</option>
-              {items.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
+              {items.flatMap((item) =>
+                item.variants?.length
+                  ? item.variants.map((variant) => (
+                      <option key={`${item.id}::${variant.name}`} value={`${item.id}::${variant.name}`} disabled={availableStock(item, variant.name) < 1}>
+                        {item.title} · {variant.name} ({availableStock(item, variant.name)} left)
+                      </option>
+                    ))
+                  : [<option key={item.id} value={item.id} disabled={item.stock < 1}>{item.title} ({item.stock} left)</option>],
+              )}
             </select>
             <Input
               required
@@ -1814,6 +1831,9 @@ export function AdminPanel({
                 <div className="text-right">
                   <b>{item.stock} units</b>
                   <p className="text-xs text-[#6d7893]">in stock</p>
+                  {(item.variants?.length || 0) > 0 && (
+                    <p className="mt-1 text-xs text-[#6d7893]">{item.variants!.map((variant) => `${variant.name} ${variant.stock ?? 0}`).join(" · ")}</p>
+                  )}
                 </div>
                 <Button
                   type="button"
@@ -1910,7 +1930,11 @@ export function AdminPanel({
                     <MarginPreview cost={Number(editingItem.cost_price || 0)} price={Number(editingItem.price)} />
                     <div className="space-y-2">
                       <Label>Stock</Label>
-                      <Input required name="stock" type="number" defaultValue={editingItem.stock} />
+                      {editVariantCount > 0 ? (
+                        <p className="rounded-xl bg-[#f3f6fb] px-3 py-3 text-sm text-[#6d7893]">Set on each size or variant below.</p>
+                      ) : (
+                        <Input required name="stock" type="number" min="0" defaultValue={editingItem.stock} />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>{editingItem.category === "Drinks" ? "Volume / weight" : "Weight"}</Label>
@@ -1942,7 +1966,7 @@ export function AdminPanel({
                   </label>
                   <div className="space-y-2">
                     <Label>Sizes and variants</Label>
-                    <VariantEditor key={`variants-${editingItem.id}`} name="variants" initial={editingItem.variants || []} drinks={editingItem.category === "Drinks"} />
+                    <VariantEditor key={`variants-${editingItem.id}`} name="variants" initial={editingItem.variants || []} drinks={editingItem.category === "Drinks"} onCountChange={setEditVariantCount} />
                   </div>
                   <div className="space-y-2">
                     <Label>Extras and prices</Label>
