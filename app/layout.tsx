@@ -9,9 +9,11 @@ export const metadata: Metadata = {
   title: "Pizza Next Door — Fresh Pizza Delivered",
   description:
     "Order fresh pizza, sides, and drinks for delivery to your room.",
+  // ?v= makes browsers drop the old cached blue icon.
   icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.svg",
+    icon: [{ url: "/favicon.svg?v=2", type: "image/svg+xml" }],
+    shortcut: "/favicon.svg?v=2",
+    apple: "/apple-touch-icon.png?v=2",
   },
 };
 
