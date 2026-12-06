@@ -820,6 +820,8 @@ function Checkout({
   const [sent, setSent] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [profile, setProfile] = useState<{ full_name: string; room_number: string } | null>(null);
   const [profileReady, setProfileReady] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
@@ -841,6 +843,18 @@ function Checkout({
     return () => { active = false; };
   }, [businessSlug]);
   async function submit(form: FormData) {
+    // The ref blocks rapid double clicks before React re-renders the disabled button.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await placeOrder(form);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+  async function placeOrder(form: FormData) {
     setError("");
     const { data: sessionData } = await createSupabaseClient().auth.getSession();
     if (!sessionData.session) { setError("Please sign in again to place your order."); return; }
@@ -990,10 +1004,10 @@ function Checkout({
               )}
               <Button
                 type="submit"
-                disabled={!profileReady}
+                disabled={!profileReady || submitting}
                 className="h-13 rounded-2xl bg-[#2457ff] text-base font-bold"
               >
-                Place order
+                {submitting ? "Placing order…" : "Place order"}
               </Button>
             </div>
           </form>
@@ -1048,6 +1062,8 @@ export function AdminPanel({
   const [authChecked, setAuthChecked] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [ordersError, setOrdersError] = useState("");
+  const [recording, setRecording] = useState(false);
+  const recordingRef = useRef(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [createImagePreview, setCreateImagePreview] = useState("");
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -1347,6 +1363,17 @@ export function AdminPanel({
       setOrders((current) => current.filter((order) => order.id !== id));
   }
   async function recordSale(form: FormData) {
+    if (recordingRef.current) return;
+    recordingRef.current = true;
+    setRecording(true);
+    try {
+      await createSale(form);
+    } finally {
+      recordingRef.current = false;
+      setRecording(false);
+    }
+  }
+  async function createSale(form: FormData) {
     const { data } = await createSupabaseClient().auth.getSession();
     if (!data.session) return;
     const [productId, variantName] = String(form.get("product")).split("::");
@@ -1731,8 +1758,8 @@ export function AdminPanel({
               <option value="cash">Cash</option>
               <option value="etransfer">Interac e-Transfer</option>
             </select>
-            <Button type="submit" className="bg-[#2457ff]">
-              Create order
+            <Button type="submit" disabled={recording} className="bg-[#2457ff]">
+              {recording ? "Creating…" : "Create order"}
             </Button>
           </form>}
           <div className="overflow-hidden rounded-[26px] border bg-white">
