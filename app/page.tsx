@@ -436,9 +436,8 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
     if (!businessSlug) return;
     const supabase = createSupabaseClient();
     let active = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (active) { setCustomer(data.user); setAuthReady(true); }
-    });
+    // The listener also reports the stored session on load. A separate getUser()
+    // call could fail on a slow network and show a signed-in customer as signed out.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (active) { setCustomer(session?.user || null); setAuthReady(true); }
     });
@@ -483,6 +482,10 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
     setCartExtras({});
     setCartVariants({});
   };
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("auth_error"))
+      queueMicrotask(() => alert("Google sign-in did not finish. Please try again."));
+  }, []);
   const signInCustomer = async () => {
     await createSupabaseClient().auth.signInWithOAuth({
       provider: "google",
@@ -534,7 +537,7 @@ export function Storefront({ businessSlug }: { businessSlug: string }) {
           {customer ? (
             <>
               <CustomerOrders businessSlug={businessSlug} />
-              <Button variant="ghost" aria-label="Sign out" className="h-11 rounded-full px-3 sm:px-4" onClick={() => void createSupabaseClient().auth.signOut()}><LogOut className="size-4" /><span className="hidden sm:inline">Sign out</span></Button>
+              <Button variant="ghost" aria-label="Sign out" className="h-11 rounded-full px-3 sm:px-4" onClick={() => void createSupabaseClient().auth.signOut({ scope: "local" })}><LogOut className="size-4" /><span className="hidden sm:inline">Sign out</span></Button>
             </>
           ) : (
             <Button variant="ghost" className="h-11 rounded-full px-3 sm:px-4" onClick={() => void signInCustomer()}>
@@ -1132,7 +1135,7 @@ export function AdminPanel({
         cache: "no-store",
       });
       if (!accessResponse.ok) {
-        await createSupabaseClient().auth.signOut();
+        await createSupabaseClient().auth.signOut({ scope: "local" });
         throw new Error("This account is not linked to a business administrator.");
       }
       await readAccess(accessResponse);
@@ -1793,6 +1796,7 @@ export function AdminPanel({
                     className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${order.payment_status === "confirmed" ? "bg-[#eaf8ed] text-[#27803c]" : "bg-[#fff6cd] text-[#8a6c00]"}`}
                   >
                     {order.payment_status === "confirmed" ? "Paid" : "Awaiting payment"}
+                    {order.status === "delivered" ? " · Done" : ""}
                   </span>
                   {isMainAdmin && order.payment_status !== "confirmed" && <Button
                     type="button"

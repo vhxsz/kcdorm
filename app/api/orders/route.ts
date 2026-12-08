@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createAdminClient, requireFullAdmin, requireUser } from "@/lib/supabase/admin";
 import { z } from "zod";
+import { orderKeyboard, orderMessage, TELEGRAM_ORDER_COLUMNS, type TelegramOrder } from "@/lib/telegram";
+import { telegramApi, telegramCredentials, webhookSecret } from "@/lib/telegram-server";
 
 const orderSchema = z.object({
   business_slug: z.string().trim().min(2).max(80).optional(),
@@ -68,47 +70,32 @@ export async function POST(request: Request) {
           payload: { ...parsed.data, business_id: business.id },
         });
     if (error) throw error;
-    // The principal business keeps using the Telegram credentials already
-    // configured in Vercel. Other businesses use their own saved credentials.
-    const token =
-        business.telegram_bot_token ||
-        (business.slug === "main"
-          ? process.env.TELEGRAM_BOT_TOKEN
-          : null),
-      chatId =
-        business.telegram_chat_id ||
-        (business.slug === "main"
-          ? process.env.TELEGRAM_CHAT_ID
-          : null);
-    if (token && chatId) {
-      const { data: orderItems, error: orderItemsError } = await supabase
-        .from("order_items")
-        .select("title_snapshot,quantity,extras")
-        .eq("order_id", order.id);
-      if (orderItemsError) throw orderItemsError;
-
-      const when = parsed.data.scheduled_for
-        ? new Date(parsed.data.scheduled_for).toLocaleString("en-CA", {
-            timeZone: "America/Toronto",
-          })
-        : "As soon as possible";
-      const itemLines = (orderItems ?? []).map((item) => {
-        const extras = Array.isArray(item.extras)
-          ? item.extras.filter(
-              (extra): extra is string => typeof extra === "string",
-            )
-          : [];
-        const extrasText = extras.length
-          ? `\n   + ${extras.join(", ")}`
-          : "";
-        return `• ${item.quantity}× ${item.title_snapshot}${extrasText}`;
-      });
-      const text = `🔔 New order #${order.order_number}\n👤 ${parsed.data.customer_name} · Room ${parsed.data.room_number}\n\n🍽️ Order\n${itemLines.join("\n")}\n\n🕒 ${when}\n💳 ${parsed.data.payment_method === "cash" ? "Cash" : "Interac e-Transfer"}\n💰 $${Number(order.total).toFixed(2)} CAD`;
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text }),
-      });
+    // The order is already saved: a Telegram problem must not fail the request,
+    // otherwise the customer retries and orders twice.
+    try {
+      const { token, chatId } = telegramCredentials(business);
+      if (token && chatId) {
+        // Only production may claim the bot's webhook, never a preview deploy.
+        if (process.env.VERCEL_ENV === "production")
+          await telegramApi(token, "setWebhook", {
+            url: `${new URL(request.url).origin}/api/telegram/webhook`,
+            secret_token: webhookSecret(token),
+            allowed_updates: ["callback_query"],
+          });
+        const { data: saved, error: savedError } = await supabase
+          .from("orders")
+          .select(TELEGRAM_ORDER_COLUMNS)
+          .eq("id", order.id)
+          .single();
+        if (savedError) throw savedError;
+        await telegramApi(token, "sendMessage", {
+          chat_id: chatId,
+          text: orderMessage(saved as unknown as TelegramOrder),
+          reply_markup: orderKeyboard(saved as unknown as TelegramOrder),
+        });
+      }
+    } catch (telegramError) {
+      console.error("telegram_notify_failed", telegramError);
     }
     return NextResponse.json(order, { status: 201 });
   } catch (error) {
